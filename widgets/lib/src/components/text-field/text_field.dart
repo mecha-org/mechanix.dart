@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:widgets/widgets.dart';
 
+export 'text_field_context_menu.dart';
 export 'text_field_enums.dart';
 export 'text_field_theme.dart';
 
@@ -66,6 +67,7 @@ class MechanixTextField extends StatelessWidget {
     this.canRequestFocus = true,
     this.spellCheckConfiguration,
     this.magnifierConfiguration,
+    this.contextMenuBuilder = MechanixTextFieldContextMenu.builder,
     this.labelText,
     this.label,
     this.hintText,
@@ -135,6 +137,7 @@ class MechanixTextField extends StatelessWidget {
     this.canRequestFocus = true,
     this.spellCheckConfiguration,
     this.magnifierConfiguration,
+    this.contextMenuBuilder = MechanixTextFieldContextMenu.builder,
     this.labelText,
     this.label,
     this.hintText,
@@ -204,6 +207,7 @@ class MechanixTextField extends StatelessWidget {
     this.canRequestFocus = true,
     this.spellCheckConfiguration,
     this.magnifierConfiguration,
+    this.contextMenuBuilder = MechanixTextFieldContextMenu.builder,
     this.labelText,
     this.label,
     this.hintText,
@@ -380,6 +384,10 @@ class MechanixTextField extends StatelessWidget {
   /// {@macro flutter.widgets.magnifier.intro}
   final TextMagnifierConfiguration? magnifierConfiguration;
 
+  /// Context menu builder. Defaults to [MechanixTextFieldContextMenu.builder];
+  /// `null` disables the menu.
+  final EditableTextContextMenuBuilder? contextMenuBuilder;
+
   /// Optional label string to display above or inside the field.
   final String? labelText;
 
@@ -484,6 +492,7 @@ class MechanixTextField extends StatelessWidget {
       canRequestFocus: canRequestFocus,
       spellCheckConfiguration: spellCheckConfiguration,
       magnifierConfiguration: magnifierConfiguration,
+      contextMenuBuilder: contextMenuBuilder,
     );
   }
 
@@ -809,6 +818,7 @@ class MechanixTextFormField extends StatelessWidget {
     this.mouseCursor,
     this.spellCheckConfiguration,
     this.magnifierConfiguration,
+    this.contextMenuBuilder = MechanixTextFieldContextMenu.builder,
     this.labelText,
     this.label,
     this.hintText,
@@ -983,6 +993,10 @@ class MechanixTextFormField extends StatelessWidget {
   /// Magnifier configuration.
   final TextMagnifierConfiguration? magnifierConfiguration;
 
+  /// Context menu builder. Defaults to [MechanixTextFieldContextMenu.builder];
+  /// `null` disables the menu.
+  final EditableTextContextMenuBuilder? contextMenuBuilder;
+
   /// Optional label string.
   final String? labelText;
 
@@ -1099,6 +1113,7 @@ class MechanixTextFormField extends StatelessWidget {
       mouseCursor: mouseCursor,
       spellCheckConfiguration: spellCheckConfiguration,
       magnifierConfiguration: magnifierConfiguration,
+      contextMenuBuilder: contextMenuBuilder,
     );
   }
 }
