@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import 'list_tile_enums.dart';
@@ -241,6 +242,39 @@ class _MechanixListTileState extends State<MechanixListTile> {
   bool _isHovered = false;
   bool _isPressed = false;
   bool _isFocused = false;
+
+  /// Where the current press started, to detect a scroll.
+  Offset? _pressOrigin;
+
+  // Pressed state uses raw pointer events: onTapDown is delayed until the
+  // tap wins the gesture arena, so on a quick tap it fires in the same frame
+  // as onTapUp and the pressed colour is never painted.
+  /// Pointer that went down on the trailing area; it doesn't tint the tile.
+  int? _trailingPointer;
+
+  void _handlePointerDown(PointerDownEvent event) {
+    // The trailing area's listener sees the event first (deepest first).
+    if (event.pointer == _trailingPointer) {
+      _trailingPointer = null;
+      return;
+    }
+    _pressOrigin = event.position;
+    setState(() => _isPressed = true);
+  }
+
+  void _handlePointerMove(PointerMoveEvent event) {
+    final origin = _pressOrigin;
+    if (origin != null && (event.position - origin).distance > kTouchSlop) {
+      _clearPressed();
+    }
+  }
+
+  void _clearPressed() {
+    _pressOrigin = null;
+    if (mounted && _isPressed) {
+      setState(() => _isPressed = false);
+    }
+  }
 
   void _handleHover(bool hovering) {
     if (!widget.enabled) return;
@@ -531,46 +565,27 @@ class _MechanixListTileState extends State<MechanixListTile> {
       }
 
       if (trailingItems.isNotEmpty) {
-        trailingWidget = Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: trailingItems,
+        trailingWidget = Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (event) => _trailingPointer = event.pointer,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: trailingItems,
+          ),
         );
       }
     }
 
     // Main Row Layout (Middle-aligned)
-    // Main Row Layout (Middle-aligned)
-    Widget rowContent = Row(
+    final rowContent = Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Expanded(
-          child: GestureDetector(
-            onTap: widget.enabled ? widget.onTap : null,
-            onLongPress: widget.enabled ? widget.onLongPress : null,
-            onTapDown: widget.enabled
-                ? (_) => setState(() => _isPressed = true)
-                : null,
-            onTapUp: widget.enabled
-                ? (_) => setState(() => _isPressed = false)
-                : null,
-            onTapCancel: widget.enabled
-                ? () => setState(() => _isPressed = false)
-                : null,
-            behavior: HitTestBehavior.opaque,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                if (leadingWidget != null) ...[
-                  leadingWidget,
-                  SizedBox(width: effectiveGap),
-                ],
-                Expanded(child: contentWidget),
-              ],
-            ),
-          ),
-        ),
-
+        if (leadingWidget != null) ...[
+          leadingWidget,
+          SizedBox(width: effectiveGap),
+        ],
+        Expanded(child: contentWidget),
         if (trailingWidget != null) ...[
           SizedBox(width: effectiveGap),
           trailingWidget,
@@ -578,11 +593,10 @@ class _MechanixListTileState extends State<MechanixListTile> {
       ],
     );
 
-    // Padding & Dimensions
+    // Padding & Dimensions. Margin is applied outside the tap area below.
     Widget tileBox = Container(
       width: widget.width,
       height: widget.height,
-      margin: widget.margin,
       constraints: BoxConstraints(minHeight: effectiveMinHeight),
       padding: effectivePadding,
       decoration: BoxDecoration(
@@ -594,6 +608,27 @@ class _MechanixListTileState extends State<MechanixListTile> {
       ),
       child: rowContent,
     );
+
+    // The whole tile, including padding and trailing area, is tappable.
+    // Interactive trailing widgets (switches, buttons) still win their taps.
+    tileBox = Listener(
+      onPointerDown: widget.enabled ? _handlePointerDown : null,
+      onPointerMove: widget.enabled ? _handlePointerMove : null,
+      onPointerUp: widget.enabled ? (_) => _clearPressed() : null,
+      onPointerCancel: widget.enabled ? (_) => _clearPressed() : null,
+      child: GestureDetector(
+        onTap: widget.enabled ? widget.onTap : null,
+        onLongPress: widget.enabled ? widget.onLongPress : null,
+        // Clears the colour when a long press or other gesture wins.
+        onTapCancel: widget.enabled ? _clearPressed : null,
+        behavior: HitTestBehavior.opaque,
+        child: tileBox,
+      ),
+    );
+
+    if (widget.margin != null) {
+      tileBox = Padding(padding: widget.margin!, child: tileBox);
+    }
 
     if (opacity < 1.0) {
       tileBox = Opacity(opacity: opacity, child: tileBox);

@@ -411,4 +411,230 @@ void main() {
       expect(find.byIcon(Icons.star_outline), findsNothing);
     });
   });
+
+  group('MechanixListTile tap area and pressed colour', () {
+    Widget app(Widget tile) => MaterialApp(
+      theme: MechanixTheme.dark,
+      home: Scaffold(body: ListView(children: [tile])),
+    );
+
+    Color? tileColor(WidgetTester tester) {
+      final container = tester.widget<Container>(
+        find
+            .descendant(
+              of: find.byType(MechanixListTile),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      return (container.decoration as BoxDecoration).color;
+    }
+
+    testWidgets('tap on the padding calls onTap', (tester) async {
+      var taps = 0;
+      await tester.pumpWidget(
+        app(
+          MechanixListTile(
+            labelText: 'Tile',
+            contentPadding: const EdgeInsets.all(24),
+            onTap: () => taps++,
+          ),
+        ),
+      );
+
+      final topLeft = tester.getTopLeft(find.byType(MechanixListTile));
+      await tester.tapAt(topLeft + const Offset(4, 4));
+      await tester.pumpAndSettle();
+
+      expect(taps, 1);
+    });
+
+    testWidgets('tap on trailing text calls onTap', (tester) async {
+      var taps = 0;
+      await tester.pumpWidget(
+        app(
+          MechanixListTile(
+            labelText: 'Tile',
+            trailingText: 'Value',
+            onTap: () => taps++,
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Value'));
+      await tester.pumpAndSettle();
+
+      expect(taps, 1);
+    });
+
+    testWidgets('tap on a trailing switch toggles it, not the tile', (
+      tester,
+    ) async {
+      var taps = 0;
+      var switched = false;
+      await tester.pumpWidget(
+        app(
+          StatefulBuilder(
+            builder: (context, setState) => MechanixListTile(
+              labelText: 'Tile',
+              trailingWidgets: [
+                Switch(
+                  value: switched,
+                  onChanged: (v) => setState(() => switched = v),
+                ),
+              ],
+              onTap: () => taps++,
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+
+      expect(switched, isTrue);
+      expect(taps, 0);
+    });
+
+    testWidgets('tap on the margin does not call onTap', (tester) async {
+      var taps = 0;
+      await tester.pumpWidget(
+        app(
+          MechanixListTile(
+            labelText: 'Tile',
+            margin: const EdgeInsets.all(20),
+            onTap: () => taps++,
+          ),
+        ),
+      );
+
+      final topLeft = tester.getTopLeft(find.byType(MechanixListTile));
+      await tester.tapAt(topLeft + const Offset(5, 5));
+      await tester.pumpAndSettle();
+
+      expect(taps, 0);
+    });
+
+    testWidgets('quick tap shows the pressed colour on the next frame', (
+      tester,
+    ) async {
+      var taps = 0;
+      await tester.pumpWidget(
+        app(
+          MechanixListTile(
+            labelText: 'Tile',
+            backgroundColor: Colors.black,
+            pressedColor: Colors.red,
+            onTap: () => taps++,
+          ),
+        ),
+      );
+
+      // One frame between down and up, well under the 100 ms press timeout.
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(MechanixListTile)),
+      );
+      await tester.pump();
+      expect(tileColor(tester), Colors.red);
+
+      await gesture.up();
+      await tester.pump();
+      expect(tileColor(tester), Colors.black);
+      expect(taps, 1);
+    });
+
+    testWidgets('press on the trailing area does not tint the tile', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        app(
+          MechanixListTile(
+            labelText: 'Tile',
+            backgroundColor: Colors.black,
+            pressedColor: Colors.red,
+            trailingWidgets: [Switch(value: false, onChanged: (_) {})],
+            onTap: () {},
+          ),
+        ),
+      );
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(Switch)),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tileColor(tester), Colors.black);
+
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(tileColor(tester), Colors.black);
+
+      // A press on the content still tints it.
+      final contentPress = await tester.startGesture(
+        tester.getCenter(find.text('Tile')),
+      );
+      await tester.pump();
+      expect(tileColor(tester), Colors.red);
+      await contentPress.up();
+      await tester.pump();
+    });
+
+    testWidgets('held press clears the pressed colour on release', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        app(
+          MechanixListTile(
+            labelText: 'Tile',
+            backgroundColor: Colors.black,
+            pressedColor: Colors.red,
+            onTap: () {},
+          ),
+        ),
+      );
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(MechanixListTile)),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tileColor(tester), Colors.red);
+
+      await gesture.up();
+      await tester.pump();
+      expect(tileColor(tester), Colors.black);
+    });
+
+    testWidgets('scrolling clears the pressed colour', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MechanixTheme.dark,
+          home: Scaffold(
+            body: ListView(
+              children: [
+                MechanixListTile(
+                  labelText: 'Tile',
+                  backgroundColor: Colors.black,
+                  pressedColor: Colors.red,
+                  onTap: () {},
+                ),
+                const SizedBox(height: 2000),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(MechanixListTile)),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tileColor(tester), Colors.red);
+
+      await gesture.moveBy(const Offset(0, -100));
+      await tester.pump();
+      expect(tileColor(tester), Colors.black);
+
+      await gesture.up();
+      await tester.pumpAndSettle();
+    });
+  });
 }
