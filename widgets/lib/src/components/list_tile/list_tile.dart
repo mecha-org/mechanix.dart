@@ -1,4 +1,5 @@
-import 'package:flutter/gestures.dart';
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'list_tile_enums.dart';
@@ -243,37 +244,108 @@ class _MechanixListTileState extends State<MechanixListTile> {
   bool _isPressed = false;
   bool _isFocused = false;
 
-  /// Where the current press started, to detect a scroll.
-  Offset? _pressOrigin;
+  /// Shortest time the pressed colour stays on screen.
+  ///
+  /// On a quick tap, onTapDown and onTapUp arrive together when the finger
+  /// lifts, so without a minimum the colour would never be painted.
+  static const Duration _minPressedDuration = Duration(milliseconds: 150);
 
-  // Pressed state uses raw pointer events: onTapDown is delayed until the
-  // tap wins the gesture arena, so on a quick tap it fires in the same frame
-  // as onTapUp and the pressed colour is never painted.
-  /// Pointer that went down on the trailing area; it doesn't tint the tile.
-  int? _trailingPointer;
+  /// Runs while the pressed colour is inside its minimum time.
+  Timer? _minPressedTimer;
 
-  void _handlePointerDown(PointerDownEvent event) {
-    // The trailing area's listener sees the event first (deepest first).
-    if (event.pointer == _trailingPointer) {
-      _trailingPointer = null;
-      return;
-    }
-    _pressOrigin = event.position;
-    setState(() => _isPressed = true);
+  /// The finger lifted before the minimum time was up; clear when it ends.
+  bool _releasePending = false;
+
+  /// The press started on a trailing widget and is waiting to see whether
+  /// the tile wins the tap. If the trailing widget wins instead (a switch,
+  /// a button), the tile is never tinted.
+  bool _pressDeferred = false;
+
+  /// Bounds of [MechanixListTile.trailingWidgets], used to defer the colour.
+  final GlobalKey _trailingWidgetsKey = GlobalKey();
+
+  bool get _hasInteractions =>
+      widget.enabled && (widget.onTap != null || widget.onLongPress != null);
+
+  bool _isOnTrailingWidgets(Offset globalPosition) {
+    final renderObject = _trailingWidgetsKey.currentContext?.findRenderObject();
+    if (renderObject is! RenderBox || !renderObject.hasSize) return false;
+    final local = renderObject.globalToLocal(globalPosition);
+    return (Offset.zero & renderObject.size).contains(local);
   }
 
-  void _handlePointerMove(PointerMoveEvent event) {
-    final origin = _pressOrigin;
-    if (origin != null && (event.position - origin).distance > kTouchSlop) {
+  // onTapDown waits for kPressTimeout (or the tap winning), so scrolls that
+  // start on the tile don't flash the pressed colour.
+  void _handleTapDown(TapDownDetails details) {
+    if (_isOnTrailingWidgets(details.globalPosition)) {
+      _pressDeferred = true;
+      return;
+    }
+    _showPressed();
+  }
+
+  void _handleTapUp(TapUpDetails details) {
+    if (_pressDeferred) {
+      // The tile won the tap, so nothing in the trailing area handled it.
+      _pressDeferred = false;
+      _showPressed();
+    }
+    if (_minPressedTimer?.isActive ?? false) {
+      _releasePending = true;
+    } else {
       _clearPressed();
     }
   }
 
-  void _clearPressed() {
-    _pressOrigin = null;
-    if (mounted && _isPressed) {
-      setState(() => _isPressed = false);
+  void _showPressed() {
+    _minPressedTimer?.cancel();
+    _releasePending = false;
+    _minPressedTimer = Timer(_minPressedDuration, _handleMinPressedElapsed);
+    if (!_isPressed) {
+      setState(() => _isPressed = true);
     }
+  }
+
+  void _handleMinPressedElapsed() {
+    _minPressedTimer = null;
+    if (_releasePending) {
+      _clearPressed();
+    }
+  }
+
+  /// Clears the pressed colour at once: on release after the minimum time,
+  /// and when the tap is cancelled (scroll, long press, pointer cancel).
+  void _clearPressed() {
+    final wasPressed = _isPressed;
+    _resetPressed();
+    if (mounted && wasPressed) {
+      setState(() {});
+    }
+  }
+
+  /// Resets the pressed state without rebuilding.
+  void _resetPressed() {
+    _minPressedTimer?.cancel();
+    _minPressedTimer = null;
+    _releasePending = false;
+    _pressDeferred = false;
+    _isPressed = false;
+  }
+
+  @override
+  void didUpdateWidget(MechanixListTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Callbacks stop when the tile is disabled or loses its actions, so a
+    // press in progress would never be released. Build runs next.
+    if (!_hasInteractions) {
+      _resetPressed();
+    }
+  }
+
+  @override
+  void dispose() {
+    _minPressedTimer?.cancel();
+    super.dispose();
   }
 
   void _handleHover(bool hovering) {
@@ -555,24 +627,34 @@ class _MechanixListTileState extends State<MechanixListTile> {
         );
       }
 
-      // Custom trailing widgets.
-      for (final trailing in widget.trailingWidgets) {
+      // Custom trailing widgets, keyed so presses on them can be told apart.
+      if (widget.trailingWidgets.isNotEmpty) {
+        final customItems = <Widget>[];
+        for (final trailing in widget.trailingWidgets) {
+          if (customItems.isNotEmpty) {
+            customItems.add(SizedBox(width: effectiveGap));
+          }
+          customItems.add(trailing);
+        }
+
         if (trailingItems.isNotEmpty) {
           trailingItems.add(SizedBox(width: effectiveGap));
         }
-
-        trailingItems.add(trailing);
+        trailingItems.add(
+          Row(
+            key: _trailingWidgetsKey,
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: customItems,
+          ),
+        );
       }
 
       if (trailingItems.isNotEmpty) {
-        trailingWidget = Listener(
-          behavior: HitTestBehavior.opaque,
-          onPointerDown: (event) => _trailingPointer = event.pointer,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: trailingItems,
-          ),
+        trailingWidget = Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: trailingItems,
         );
       }
     }
@@ -611,46 +693,41 @@ class _MechanixListTileState extends State<MechanixListTile> {
 
     // The whole tile, including padding and trailing area, is tappable.
     // Interactive trailing widgets (switches, buttons) still win their taps.
-    tileBox = Listener(
-      onPointerDown: widget.enabled ? _handlePointerDown : null,
-      onPointerMove: widget.enabled ? _handlePointerMove : null,
-      onPointerUp: widget.enabled ? (_) => _clearPressed() : null,
-      onPointerCancel: widget.enabled ? (_) => _clearPressed() : null,
-      child: GestureDetector(
-        onTap: widget.enabled ? widget.onTap : null,
-        onLongPress: widget.enabled ? widget.onLongPress : null,
-        // Clears the colour when a long press or other gesture wins.
-        onTapCancel: widget.enabled ? _clearPressed : null,
-        behavior: HitTestBehavior.opaque,
-        child: tileBox,
-      ),
+    // Tiles with no action don't show the pressed colour.
+    final hasInteractions = _hasInteractions;
+    tileBox = GestureDetector(
+      onTap: widget.enabled ? widget.onTap : null,
+      onLongPress: widget.enabled ? widget.onLongPress : null,
+      onTapDown: hasInteractions ? _handleTapDown : null,
+      onTapUp: hasInteractions ? _handleTapUp : null,
+      // Clears the colour when a scroll, long press or trailing widget wins.
+      onTapCancel: hasInteractions ? _clearPressed : null,
+      behavior: HitTestBehavior.opaque,
+      child: tileBox,
     );
-
-    if (widget.margin != null) {
-      tileBox = Padding(padding: widget.margin!, child: tileBox);
-    }
 
     if (opacity < 1.0) {
       tileBox = Opacity(opacity: opacity, child: tileBox);
     }
 
-    // Interactive wrapper
-    final hasInteractions =
-        widget.enabled && (widget.onTap != null || widget.onLongPress != null);
-
-    return FocusableActionDetector(
+    Widget result = FocusableActionDetector(
       enabled: widget.enabled,
       focusNode: widget.focusNode,
       autofocus: widget.autofocus,
       onShowHoverHighlight: _handleHover,
       onShowFocusHighlight: _handleFocusChange,
-      mouseCursor: widget.enabled
-          ? (hasInteractions
-                ? SystemMouseCursors.click
-                : SystemMouseCursors.basic)
+      mouseCursor: hasInteractions
+          ? SystemMouseCursors.click
           : SystemMouseCursors.basic,
       child: tileBox,
     );
+
+    // Margin sits outside the tap, hover and cursor area.
+    if (widget.margin != null) {
+      result = Padding(padding: widget.margin!, child: result);
+    }
+
+    return result;
   }
 }
 
