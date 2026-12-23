@@ -524,7 +524,7 @@ void main() {
       expect(taps, 0);
     });
 
-    testWidgets('quick tap keeps the pressed colour for the minimum time', (
+    testWidgets('quick tap paints the pressed colour before clearing it', (
       tester,
     ) async {
       var taps = 0;
@@ -548,7 +548,8 @@ void main() {
       expect(tileColor(tester), pressedRed);
       expect(taps, 1);
 
-      await tester.pump(const Duration(milliseconds: 200));
+      // Cleared after that frame.
+      await tester.pump();
       expect(tileColor(tester), Colors.black);
     });
 
@@ -573,7 +574,8 @@ void main() {
       expect(tileColor(tester), pressedRed);
       expect(taps, 1);
 
-      await tester.pump(const Duration(milliseconds: 200));
+      // Cleared after that frame.
+      await tester.pump();
       expect(tileColor(tester), Colors.black);
     });
 
@@ -596,8 +598,10 @@ void main() {
       await tester.pump(kPressTimeout);
       expect(tileColor(tester), pressedRed);
 
+      // Cleared one frame after release.
       await gesture.up();
-      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump();
+      await tester.pump();
       expect(tileColor(tester), Colors.black);
     });
 
@@ -769,7 +773,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(tileColor(tester), pressedRed);
 
+      // Cleared one frame after release.
       await gesture.up();
+      await tester.pump();
       await tester.pump();
       expect(tileColor(tester), Colors.black);
     });

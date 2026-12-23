@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import 'list_tile_enums.dart';
@@ -244,18 +242,6 @@ class _MechanixListTileState extends State<MechanixListTile> {
   bool _isPressed = false;
   bool _isFocused = false;
 
-  /// Shortest time the pressed colour stays on screen.
-  ///
-  /// On a quick tap, onTapDown and onTapUp arrive together when the finger
-  /// lifts, so without a minimum the colour would never be painted.
-  static const Duration _minPressedDuration = Duration(milliseconds: 150);
-
-  /// Runs while the pressed colour is inside its minimum time.
-  Timer? _minPressedTimer;
-
-  /// The finger lifted before the minimum time was up; clear when it ends.
-  bool _releasePending = false;
-
   /// The press started on a trailing widget and is waiting to see whether
   /// the tile wins the tap. If the trailing widget wins instead (a switch,
   /// a button), the tile is never tinted.
@@ -281,40 +267,24 @@ class _MechanixListTileState extends State<MechanixListTile> {
       _pressDeferred = true;
       return;
     }
-    _showPressed();
+    setState(() => _isPressed = true);
   }
 
   void _handleTapUp(TapUpDetails details) {
     if (_pressDeferred) {
       // The tile won the tap, so nothing in the trailing area handled it.
       _pressDeferred = false;
-      _showPressed();
-    }
-    if (_minPressedTimer?.isActive ?? false) {
-      _releasePending = true;
-    } else {
-      _clearPressed();
-    }
-  }
-
-  void _showPressed() {
-    _minPressedTimer?.cancel();
-    _releasePending = false;
-    _minPressedTimer = Timer(_minPressedDuration, _handleMinPressedElapsed);
-    if (!_isPressed) {
       setState(() => _isPressed = true);
     }
+    // On a quick tap, onTapDown and onTapUp arrive together when the finger
+    // lifts. Clearing after the next frame makes sure the colour is painted.
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => _clearPressed())
+      ..ensureVisualUpdate();
   }
 
-  void _handleMinPressedElapsed() {
-    _minPressedTimer = null;
-    if (_releasePending) {
-      _clearPressed();
-    }
-  }
-
-  /// Clears the pressed colour at once: on release after the minimum time,
-  /// and when the tap is cancelled (scroll, long press, pointer cancel).
+  /// Clears the pressed colour: one frame after release, and at once when
+  /// the tap is cancelled (scroll, long press, pointer cancel).
   void _clearPressed() {
     final wasPressed = _isPressed;
     _resetPressed();
@@ -325,9 +295,6 @@ class _MechanixListTileState extends State<MechanixListTile> {
 
   /// Resets the pressed state without rebuilding.
   void _resetPressed() {
-    _minPressedTimer?.cancel();
-    _minPressedTimer = null;
-    _releasePending = false;
     _pressDeferred = false;
     _isPressed = false;
   }
@@ -340,12 +307,6 @@ class _MechanixListTileState extends State<MechanixListTile> {
     if (!_hasInteractions) {
       _resetPressed();
     }
-  }
-
-  @override
-  void dispose() {
-    _minPressedTimer?.cancel();
-    super.dispose();
   }
 
   void _handleHover(bool hovering) {
